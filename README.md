@@ -8,7 +8,8 @@ A fan-made, single-page mission and event roller for Five Parsecs From Home.
 - Rolls travel, campaign and character events
 - Works out opponent numbers, Specialists and the Lieutenant
 - Opens a crew save from the crew generator to set how many are fighting
-- Keeps a log you can copy to your Encounter Log
+- Keeps an editable mission log with outcome notes
+- Downloads the log as a PDF, or as JSON you can reopen and update
 
 ## How to use it
 
@@ -25,6 +26,8 @@ The rulebook's tables are **not** included. Open "Your rulebook tables" and ente
 The last number is the enemy's Numbers modifier. Without a matching row, the tool shows the d100 result to look up.
 
 Your tables are saved in your browser where possible. Keep your own copy as a `.txt` file, and do not upload it to a public repo.
+
+PDF downloads need an internet connection, to load the jsPDF library. Opening a saved log replaces the one on screen.
 
 ## Not covered
 

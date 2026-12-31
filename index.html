@@ -16,12 +16,16 @@ article{background:var(--card);padding:.75rem;border-left:5px solid var(--line)}
 <label>Campaign crew size <select id="size"><option>6</option><option>5</option><option>4</option></select></label>
 <label>Fighting <input id="field" type="number" min="1" value="6" style="width:4rem"></label>
 <label>Extra enemies <input id="extra" type="number" value="0" style="width:4rem"></label></p>
-<p><label>Open a crew save to set who is fighting <input type="file" id="open" accept=".json"></label></p>
+<p><label>Open your crew save (.json) <input type="file" id="open" accept=".json"></label></p>
 <p><button id="go">Roll a mission</button> <button data-ev="travel">Travel event</button> <button data-ev="campaign">Campaign event</button> <button data-ev="character">Character event</button></p>
 <div id="out" aria-live="polite"></div>
 <details><summary>Your rulebook tables</summary><p>Enter rows from your own copy as <code>low-high | name</code>. For enemies, add <code>| +1</code> for the Numbers modifier. Add one <code>[enemy:Category name]</code> heading for each category, spelled as in your category rows.</p>
 <textarea id="tables" rows="14"></textarea><p><label>Load a table file <input type="file" id="file" accept=".txt"></label></p></details>
-<details open><summary>Encounter log text</summary><textarea id="log" rows="10" readonly></textarea></details>
+<h2>Mission log</h2>
+<p id="who"></p>
+<p><label>Campaign name <input id="camp"></label></p>
+<p><button id="pdf">Download PDF</button> <button id="json">Download JSON</button> <label>Open a saved log <input type="file" id="openlog" accept=".json"></label></p>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js"></script>
 <script>
 const $=id=>document.getElementById(id), d=n=>1+Math.floor(Math.random()*n);
 const KEYS=['patron','dangerpay','timeframe','benefit','hazard','condition','opportunity','patronobjective','rival','quest','deployment','sight','category','enemy:Category name','travel','campaign','character'];
@@ -30,10 +34,19 @@ if(!$('tables').value)$('tables').value=KEYS.map(k=>'['+k+']\n').join('\n');
 const store=()=>{try{localStorage.setItem('5ph-adv',$('tables').value)}catch(e){}};
 $('tables').oninput=store;
 $('file').onchange=async e=>{if(e.target.files[0]){$('tables').value=await e.target.files[0].text();store()}};
-$('open').onchange=async e=>{try{const s=JSON.parse(await e.target.files[0].text());$('field').value=s.crew.length}catch(x){alert('That file is not a crew save.')}};
+$('open').onchange=async e=>{try{const s=JSON.parse(await e.target.files[0].text());$('field').value=s.crew.length;log.crew=s.crew.map(m=>String(m.name));log.ship=String(s.ship?.name||'');log.crewId=s.crewId;render()}catch(x){alert('That file is not a crew save.')}};
 function roll(key){let on=false;const n=d(100);for(const line of $('tables').value.split('\n')){const h=line.match(/^\[(.+)\]/);if(h){on=h[1].trim().toLowerCase()===key.toLowerCase();continue}
 const m=on&&line.match(/^\s*(\d+)(?:\s*-\s*(\d+))?\s*\|([^|]*)\|?(.*)/);if(m&&n>=+m[1]&&n<=+(m[2]||m[1]))return{name:m[3].trim(),mod:parseInt(m[4])||0}}return{name:'roll '+n+' ('+key+')',mod:0}}
-function show(title,lines){const a=document.createElement('article'),t=document.createElement('h3');t.textContent=title;a.append(t);for(const x of lines){const p=document.createElement('div');p.textContent=x;a.append(p)}$('out').prepend(a);$('log').value=[title,...lines,'',$('log').value].join('\n')}
+let log={type:'5ph-mission-log',version:1,campaign:'',entries:[]};
+const keep=()=>{try{localStorage.setItem('5ph-log',JSON.stringify(log))}catch(e){}};
+function show(title,lines){log.entries.push({id:crypto.randomUUID(),title,details:lines.join('\n'),outcome:''});render()}
+const who=()=>log.crew?.length?(log.ship?log.ship+' crew: ':'Crew: ')+log.crew.join(', '):'';
+function render(){$('camp').value=log.campaign;$('who').textContent=who();$('out').replaceChildren();
+for(const m of [...log.entries].reverse()){const a=document.createElement('article');
+const box=(label,key,tag,rows)=>{const l=document.createElement('div'),i=document.createElement(tag);l.textContent=label;i.value=m[key];if(rows)i.rows=rows;i.style.width='100%';i.style.boxSizing='border-box';i.setAttribute('aria-label',label);i.oninput=()=>{m[key]=i.value;keep()};a.append(l,i)};
+box('Mission','title','input');box('Details','details','textarea',8);box('Outcome and notable events','outcome','textarea',3);
+const x=document.createElement('button');x.textContent='Delete entry';x.onclick=()=>{if(x.textContent!=='Tap again to delete'){x.textContent='Tap again to delete';return}log.entries=log.entries.filter(e=>e!==m);render()};a.append(x);$('out').append(a)}
+keep()}
 function count(size){const a=d(6),b=d(6);return size===6?Math.max(a,b):size===5?a:Math.min(a,b)}
 $('go').onclick=()=>{const type=$('type').value,size=+$('size').value,lines=[];const add=(l,k)=>lines.push(l+': '+roll(k).name);
 if(type==='Patron')['patron','dangerpay','timeframe','benefit','hazard','condition'].forEach(k=>add(k,k));
@@ -44,4 +57,16 @@ const spec=n>=7?2:n>=3?1:0;
 lines.push('Enemy category: '+cat.name,'Enemy: '+foe.name,'Opponents: '+n+' (dice '+base+', enemy '+(foe.mod<0?'':'+')+foe.mod+')','Specialists: '+spec+(n>=4?', Lieutenant: 1':''));
 show(type+' mission',lines)};
 for(const b of document.querySelectorAll('[data-ev]'))b.onclick=()=>show(b.textContent,[roll(b.dataset.ev).name]);
+$('camp').oninput=()=>{log.campaign=$('camp').value;keep()};
+const fileName=ext=>(log.campaign.trim().replace(/[^\w-]+/g,'-')||'mission')+'-log.'+ext;
+$('json').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(log,null,1)],{type:'application/json'}));a.download=fileName('json');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('pdf').onclick=()=>{if(!window.jspdf){alert('The PDF library did not load. Check your connection and reload the page.');return}
+const doc=new window.jspdf.jsPDF({unit:'pt',format:'letter'});let y=50;
+const write=(text,size,bold)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);for(const line of doc.splitTextToSize(text.replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"'),512)){if(y>745){doc.addPage();y=50}doc.text(line,50,y);y+=size*1.35}};
+write((log.campaign||'Five Parsecs')+': mission log',18,true);
+if(who())write(who(),10);
+log.entries.forEach((m,i)=>{y+=14;write((i+1)+'. '+m.title,13,true);write(m.details,10);if(m.outcome){write('Outcome',10,true);write(m.outcome,10)}});
+doc.save(fileName('pdf'))};
+$('openlog').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const s=JSON.parse(await f.text());if(s.type!=='5ph-mission-log'||!Array.isArray(s.entries))throw 0;log=s;render()}catch(x){alert('That file is not a mission log from this tool.')}e.target.value=''};
+try{const s=localStorage.getItem('5ph-log');if(s){log=JSON.parse(s);render()}}catch(e){}
 </script></html>
